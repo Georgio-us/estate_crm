@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { SelectMenu } from "@/components/ui/SelectMenu";
 import { UiIcon } from "@/components/ui/UiIcon";
 import { useCurrentUser } from "@/components/auth/AuthContext";
 import { DevelopmentsCatalog } from "@/components/developments/DevelopmentsCatalog";
@@ -305,21 +306,35 @@ export function PropertiesCatalog() {
         )}
 
         {section !== "primary" && <><div className={styles.filters}>
-          <FilterSelect label="Тип" value={category} onChange={(value) => setCategory(value as "all" | PropertyCategory)} options={["Квартира", "Дом", "Участок", "Коммерция"]} />
-          <FilterSelect label="Район" value={district} onChange={setDistrict} options={["Приморский", "Киевский", "Пересыпский", "Хаджибейский"]} />
-          <label className={styles.filter}><span>Цена до</span><input inputMode="numeric" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value.replace(/\D/g, ""))} placeholder="Любая" /></label>
           {section !== "via" && (
-            <label className={styles.filter}>
-              <span>Ответственный</span>
-              <select value={selectedAssignee} onChange={(event) => setAssigneeFilter(event.target.value)}>
-                <option value="all">Все объекты</option>
-                <option value="mine">Мои объекты</option>
-                {colleagueOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            </label>
+            <div className={styles.scopeSwitch} role="group" aria-label="Объекты по принадлежности">
+              <button type="button" aria-pressed={selectedAssignee !== "mine"} onClick={() => setAssigneeFilter("all")}>
+                Все объекты
+              </button>
+              <button type="button" aria-pressed={selectedAssignee === "mine"} onClick={() => setAssigneeFilter("mine")}>
+                Мои объекты
+              </button>
+            </div>
           )}
-          <span className={styles.resultCount}>{resultTotal} из {catalogTotal}</span>
-          {hasFilters && <button className={styles.resetButton} type="button" onClick={resetFilters}>Сбросить</button>}
+          <div className={styles.filterFields}>
+            <FilterSelect label="Тип" value={category} onChange={(value) => setCategory(value as "all" | PropertyCategory)} options={["Квартира", "Дом", "Участок", "Коммерция"]} />
+            <FilterSelect label="Район" value={district} onChange={setDistrict} options={["Приморский", "Киевский", "Пересыпский", "Хаджибейский"]} />
+            <label className={styles.filter}>
+              <span>Цена до</span>
+              <input inputMode="numeric" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value.replace(/\D/g, ""))} placeholder="Любая" />
+            </label>
+            {section !== "via" && canFilterByColleague && (
+              <div className={styles.employeeFilter}>
+                <SelectMenu label="Сотрудник" value={selectedAssignee === "mine" ? "all" : selectedAssignee}
+                  options={[{ value: "all", label: "Все" }, ...colleagueOptions.map(([value, label]) => ({ value, label }))]}
+                  onChange={setAssigneeFilter} />
+              </div>
+            )}
+          </div>
+          <div className={styles.filterSummary}>
+            <span className={styles.resultCount} aria-live="polite">{resultTotal} из {catalogTotal}</span>
+            {hasFilters && <button className={styles.resetButton} type="button" onClick={resetFilters}>Сбросить</button>}
+          </div>
         </div>
         {viaNotice && <p className={styles.viaNotice} role="status">{viaNotice}</p>}
 
@@ -346,7 +361,8 @@ function CatalogGroup({ title, description, count, children }: { title: string; 
 }
 
 function FilterSelect({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
-  return <label className={styles.filter}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}><option value="all">Все</option>{options.map((option) => <option value={option} key={option}>{option}</option>)}</select></label>;
+  return <SelectMenu label={label} value={value} onChange={onChange}
+    options={[{ value: "all", label: "Все" }, ...options.map((option) => ({ value: option, label: option }))]} />;
 }
 
 function PropertyCard({ property, onOpen }: { property: PropertyListing; onOpen: () => void }) {
