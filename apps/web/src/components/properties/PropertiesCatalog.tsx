@@ -178,7 +178,7 @@ export function PropertiesCatalog() {
   }, [archivedProperties, properties, category, currentUser.id, district, maxPrice, myOnly, search, section]);
 
   const visibleViaProperties = useMemo(() => {
-    if (!viaEnabled || (section !== "all" && section !== "via")) return [];
+    if (myOnly || !viaEnabled || (section !== "all" && section !== "via")) return [];
     const query = search.trim().toLocaleLowerCase("ru");
     return viaProperties.filter((property) => {
       const propertyCategory = viaCategoryLabel(property.propertyType);
@@ -187,7 +187,7 @@ export function PropertiesCatalog() {
         && (district === "all" || property.district === district)
         && (!maxPrice || (property.price != null && property.price <= Number(maxPrice)));
     });
-  }, [category, district, maxPrice, search, section, viaEnabled, viaProperties]);
+  }, [category, district, maxPrice, myOnly, search, section, viaEnabled, viaProperties]);
 
   const hasFilters = Boolean(search || section !== "all" || myOnly || category !== "all" || district !== "all" || maxPrice);
   const resultTotal = visibleProperties.length + visibleViaProperties.length;
@@ -246,7 +246,7 @@ export function PropertiesCatalog() {
 
   function changeSection(next: CatalogSection) {
     setSection(next);
-    setMyOnly(false);
+    if (next === "via" || next === "primary") setMyOnly(false);
     setCategory("all");
   }
 
@@ -273,12 +273,28 @@ export function PropertiesCatalog() {
           <button className={section === "archive" ? styles.catalogTabActive : ""} type="button" onClick={() => changeSection("archive")}>Архив{archivedProperties.length ? ` · ${archivedProperties.length}` : ""}</button>
         </div>}
         {section === "primary" && <DevelopmentsCatalog />}
-        {(section === "secondary" || section === "rent") && <div className={styles.propertyCatalogActions}><button type="button" aria-pressed={myOnly} onClick={() => setMyOnly((value) => !value)}>{myOnly ? "Все объекты" : "Мои объекты"}</button><PropertyExcelTransfer canExport={currentUser.organization.role !== "MANAGER" || Boolean(currentUser.organization.permissions?.exportData)} onImported={loadProperties} /></div>}
+        {(section === "secondary" || section === "rent") && (
+          <div className={styles.propertyCatalogActions}>
+            <PropertyExcelTransfer
+              canExport={currentUser.organization.role !== "MANAGER" || Boolean(currentUser.organization.permissions?.exportData)}
+              onImported={loadProperties}
+            />
+          </div>
+        )}
 
         {section !== "primary" && <><div className={styles.filters}>
           <FilterSelect label="Тип" value={category} onChange={(value) => setCategory(value as "all" | PropertyCategory)} options={["Квартира", "Дом", "Участок", "Коммерция"]} />
           <FilterSelect label="Район" value={district} onChange={setDistrict} options={["Приморский", "Киевский", "Пересыпский", "Хаджибейский"]} />
           <label className={styles.filter}><span>Цена до</span><input inputMode="numeric" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value.replace(/\D/g, ""))} placeholder="Любая" /></label>
+          {section !== "via" && (
+            <label className={styles.filter}>
+              <span>Ответственный</span>
+              <select value={myOnly ? "mine" : "all"} onChange={(event) => setMyOnly(event.target.value === "mine")}>
+                <option value="all">Все объекты</option>
+                <option value="mine">Мои объекты</option>
+              </select>
+            </label>
+          )}
           <span className={styles.resultCount}>{resultTotal} из {catalogTotal}</span>
           {hasFilters && <button className={styles.resetButton} type="button" onClick={resetFilters}>Сбросить</button>}
         </div>
