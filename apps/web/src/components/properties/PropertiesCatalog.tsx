@@ -101,7 +101,9 @@ export function PropertiesCatalog() {
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [view, setView] = useState<ViewMode>("gallery");
   const [section, setSection] = useState<CatalogSection>("all");
-  const [myOnly, setMyOnly] = useState(false);
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const canFilterByColleague = currentUser.organization.role === "ADMIN";
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<"all" | PropertyCategory>("all");
   const [district, setDistrict] = useState("all");
@@ -162,6 +164,26 @@ export function PropertiesCatalog() {
   const selectedProperty = [...properties, ...archivedProperties].find((property) => property.id === selectedId);
   const importedVia = useMemo(() => new Map(properties.filter((property) => property.sourceProvider === "VIA" && property.externalSourceId).map((property) => [property.externalSourceId!, property.id])), [properties]);
 
+  const colleagueOptions = useMemo(() => {
+    if (!canFilterByColleague) return [];
+    const colleagues = new Map<string, string>();
+    for (const property of [...properties, ...archivedProperties]) {
+      const { assigneeId, assigneeName } = property;
+      if (assigneeId && assigneeName && assigneeId !== currentUser.id) {
+        colleagues.set(assigneeId, assigneeName);
+      }
+    }
+    return [...colleagues].sort(([, first], [, second]) => first.localeCompare(second, "ru"));
+  }, [archivedProperties, canFilterByColleague, currentUser.id, properties]);
+
+  const selectedAssignee = assigneeFilter === "mine" || colleagueOptions.some(([id]) => id === assigneeFilter)
+    ? assigneeFilter
+    : "all";
+
+  const filteredAssigneeId = selectedAssignee === "mine"
+    ? currentUser.id
+    : selectedAssignee === "all" ? null : selectedAssignee;
+
   const visibleProperties = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("ru");
     const sourceProperties = section === "archive" ? archivedProperties : properties;
@@ -170,15 +192,15 @@ export function PropertiesCatalog() {
       return section !== "via" && (section === "archive" || property.status === "Доступен")
         && matchesSearch
         && (section === "all" || section === "archive" || (section === "primary" ? property.market === "Первичный" : section === "rent" ? property.operation === "Аренда" : property.market === "Вторичный" && property.operation === "Продажа"))
-        && (!myOnly || property.assigneeId === currentUser.id)
+        && (!filteredAssigneeId || property.assigneeId === filteredAssigneeId)
         && (category === "all" || property.category === category)
         && (district === "all" || property.district === district)
         && (!maxPrice || (property.price !== null && property.price <= Number(maxPrice)));
     });
-  }, [archivedProperties, properties, category, currentUser.id, district, maxPrice, myOnly, search, section]);
+  }, [archivedProperties, properties, category, district, filteredAssigneeId, maxPrice, search, section]);
 
   const visibleViaProperties = useMemo(() => {
-    if (myOnly || !viaEnabled || (section !== "all" && section !== "via")) return [];
+    if (filteredAssigneeId || !viaEnabled || (section !== "all" && section !== "via")) return [];
     const query = search.trim().toLocaleLowerCase("ru");
     return viaProperties.filter((property) => {
       const propertyCategory = viaCategoryLabel(property.propertyType);
@@ -187,9 +209,9 @@ export function PropertiesCatalog() {
         && (district === "all" || property.district === district)
         && (!maxPrice || (property.price != null && property.price <= Number(maxPrice)));
     });
-  }, [category, district, maxPrice, myOnly, search, section, viaEnabled, viaProperties]);
+  }, [category, district, filteredAssigneeId, maxPrice, search, section, viaEnabled, viaProperties]);
 
-  const hasFilters = Boolean(search || section !== "all" || myOnly || category !== "all" || district !== "all" || maxPrice);
+  const hasFilters = Boolean(search || section !== "all" || filteredAssigneeId || category !== "all" || district !== "all" || maxPrice);
   const resultTotal = visibleProperties.length + visibleViaProperties.length;
   const catalogTotal = section === "archive" ? archivedProperties.length : properties.filter((property) => property.status === "Доступен").length + (viaEnabled ? viaProperties.length : 0);
 
@@ -241,12 +263,12 @@ export function PropertiesCatalog() {
   }
 
   function resetFilters() {
-    setSearch(""); setSection("all"); setMyOnly(false); setCategory("all"); setDistrict("all"); setMaxPrice("");
+    setSearch(""); setSection("all"); setAssigneeFilter("all"); setCategory("all"); setDistrict("all"); setMaxPrice("");
   }
 
   function changeSection(next: CatalogSection) {
     setSection(next);
-    if (next === "via" || next === "primary") setMyOnly(false);
+    if (next === "via" || next === "primary") setAssigneeFilter("all");
     setCategory("all");
   }
 
@@ -289,9 +311,10 @@ export function PropertiesCatalog() {
           {section !== "via" && (
             <label className={styles.filter}>
               <span>Ответственный</span>
-              <select value={myOnly ? "mine" : "all"} onChange={(event) => setMyOnly(event.target.value === "mine")}>
+              <select value={selectedAssignee} onChange={(event) => setAssigneeFilter(event.target.value)}>
                 <option value="all">Все объекты</option>
                 <option value="mine">Мои объекты</option>
+                {colleagueOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
           )}
