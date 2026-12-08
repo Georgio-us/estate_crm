@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SelectMenu } from "@/components/ui/SelectMenu";
 import type { Deal } from "@/types/crm";
 import styles from "./deal-drawer.module.css";
 
@@ -221,26 +222,60 @@ export function PropertySelectionPanel({ deal, onClose, onCountChange, onActivit
     <aside className={styles.selectionDrawer} role="dialog" aria-modal="true" aria-label="Подборка объектов">
       <header className={styles.selectionHeader}><div>{deal && <span>Сделка #{deal.number}</span>}<h2>{browse ? "Добавить объекты" : "Подборка"}</h2>{deal && <p>{deal.contactName}</p>}</div><button type="button" onClick={onClose} aria-label="Закрыть">×</button></header>
       {loadState === "loading" ? <div className={styles.selectionState}>Загружаем подборку…</div> : loadState === "error" ? <div className={styles.selectionState}><p>{error}</p><button type="button" onClick={() => { void load(); }}>Повторить</button></div> : browse ? <>
-        <div className={styles.catalogPickerToolbar}><button type="button" onClick={() => setBrowse(false)}>← К подборке</button><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Объект, адрес или ЖК" /><select value={market} onChange={(event) => setMarket(event.target.value as typeof market)}><option value="all">Весь рынок</option><option value="Первичный">Новостройки</option><option value="Вторичный">Вторичная</option></select></div>
+        <div className={styles.catalogPickerToolbar}>
+          <button type="button" onClick={() => setBrowse(false)}>← К подборке</button>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Объект, адрес или ЖК" />
+          <SelectMenu label="Рынок" value={market} onChange={(value) => setMarket(value as typeof market)}
+            options={[{ value: "all", label: "Весь рынок" }, { value: "Первичный", label: "Новостройки" }, { value: "Вторичный", label: "Вторичная" }]} />
+        </div>
         <div className={styles.catalogSourceTabs}><button className={source === "all" ? styles.catalogSourceActive : ""} type="button" onClick={() => setSource("all")}>Все</button><button className={source === "CRM" ? styles.catalogSourceActive : ""} type="button" onClick={() => setSource("CRM")}>База CRM</button>{viaEnabled && <button className={source === "Via" ? styles.catalogSourceActive : ""} type="button" onClick={() => setSource("Via")}>Via</button>}</div>
         {viaState === "loading" && (source === "all" || source === "Via") && <p className={styles.catalogLoading}>Загружаем объекты Via…</p>}
         {viaState === "error" && source === "Via" && <div className={styles.selectionState}><p>Каталог Via временно не загрузился.</p><button type="button" onClick={() => setViaState("idle")}>Повторить</button></div>}
         {!(viaState === "error" && source === "Via") && <div className={styles.selectionCatalog}>{visibleCatalog.map((candidate) => <article className={styles.selectionCatalogCard} key={candidate.key}><span className={!candidate.imageUrl ? styles.selectionImagePlaceholder : ""} style={candidate.imageUrl ? { backgroundImage: `url("${candidate.imageUrl}")` } : undefined}>{!candidate.imageUrl && "Фото позже"}</span><div><small>{candidate.source} · {candidate.market} · {candidate.category} · {candidate.operation}</small><strong>{candidate.title}</strong><p>{candidate.subtitle}</p><b>{candidate.priceLabel}</b></div><button type="button" disabled={selectedKeys.has(candidate.key) || busyKey === candidate.key || (!deal && candidateSelections.length >= 30)} onClick={() => { void add(candidate); }}>{selectedKeys.has(candidate.key) ? "Добавлен" : busyKey === candidate.key ? "…" : "Добавить"}</button></article>)}</div>}
         {!visibleCatalog.length && viaState !== "loading" && !(viaState === "error" && source === "Via") && <div className={styles.selectionState}><p>В этом источнике объектов пока нет.</p></div>}
-        <div className={styles.selectionStickyBar}><span>В подборке: {candidateSelections.length}{!deal && " из 30"}</span><button type="button" onClick={() => setBrowse(false)}>Готово</button></div>
+        <div className={styles.selectionStickyBar}><span>В подборке: {candidateSelections.length}{!deal && " / 30 макс."}</span><button type="button" onClick={() => setBrowse(false)}>Готово</button></div>
       </> : <>
         <div className={styles.selectionTabs}><button className={tab === "selection" ? styles.selectionTabActive : ""} type="button" onClick={() => setTab("selection")}>Подборка <span>{candidateSelections.length}</span></button><button className={tab === "history" ? styles.selectionTabActive : ""} type="button" onClick={() => setTab("history")}>История <span>{shares.length}</span></button></div>
         {tab === "selection" ? <>
           {candidateSelections.length > 0 && <div className={styles.selectionActions}><p>Объекты текущей подборки.</p><button type="button" onClick={() => setBrowse(true)}>＋ Добавить ещё</button></div>}
           {candidateSelections.length > 0 && <div className={styles.selectionList}>{candidateSelections.map((selection) => <article className={styles.selectionItem} key={selection.id}><span className={!selection.imageUrl ? styles.selectionImagePlaceholder : ""} style={selection.imageUrl ? { backgroundImage: `url("${selection.imageUrl}")` } : undefined}>{!selection.imageUrl && "Фото позже"}</span><div><strong>{selection.title}</strong><p>{selection.subtitle}</p><b>{selection.priceLabel}</b></div><div><button className={styles.selectionRemove} type="button" disabled={busyKey === selection.id} onClick={() => { void remove(selection); }}>Убрать</button></div></article>)}</div>}
           {!candidateSelections.length && <div className={styles.selectionState}><p>Добавьте объекты, которые хотите показать клиенту.</p><button type="button" onClick={() => setBrowse(true)}>Добавить объекты</button></div>}
-          {candidateSelections.length > 0 && <div className={styles.shareComposer}>{readyShare ? <div className={styles.shareReady}><div><strong>Подборка создана</strong><small>{readyShare.items.length} объектов · ссылка действует 30 дней</small></div><div><a href={readyShare.publicPath} target="_blank" rel="noopener noreferrer">Открыть предпросмотр</a><button className={styles.sharePrimary} type="button" onClick={() => { void copyShare(readyShare); }}>Копировать ссылку</button>{!deal && <button type="button" onClick={startCatalogSelection}>Новая подборка</button>}</div></div> : <><div><strong>Создать подборку</strong><span>Получите одну мобильную ссылку на выбранные объекты.</span></div><button className={styles.sharePrimary} type="button" disabled={busyKey === "create-share"} onClick={() => { void createShare(); }}>{busyKey === "create-share" ? "Создаём…" : "Создать ссылку"}</button></>}</div>}
-        </> : <div className={styles.shareHistory}>{shares.map((share) => <article className={styles.shareHistoryItem} key={share.id}><div><span className={`${styles.shareStatus} ${styles[`shareStatus_${share.status}`]}`}>{(!deal && share.status === "OPENED" ? "Ссылку открыли" : shareStatusLabels[share.status])}</span><strong>{share.items.length} объектов</strong><small>{new Date(share.createdAt).toLocaleString("ru-RU")}{share.viewCount ? ` · открытий: ${share.viewCount}` : ""}</small><details><summary>Показать объекты</summary>{share.items.map((item) => <p key={item.id}>{item.title}{item.priceLabel ? ` · ${item.priceLabel}` : ""}</p>)}</details></div><div>{!(["REVOKED", "EXPIRED"] as string[]).includes(share.status) && <><a href={share.publicPath} target="_blank" rel="noopener noreferrer">Открыть</a><button type="button" onClick={() => { void copyShare(share); }}>Копировать</button>{!deal && <button type="button" disabled={busyKey === share.id} onClick={() => { void revokeCatalogShare(share); }}>Отключить</button>}</>}</div></article>)}{!shares.length && <div className={styles.selectionState}>Созданных подборок пока нет.</div>}{legacyOffered.length > 0 && <p className={styles.legacySelectionNote}>Ранее вручную отмечено предложенными: {legacyOffered.length}.</p>}</div>}
+          {candidateSelections.length > 0 && (
+            <div className={styles.shareComposer}>
+              {readyShare ? (
+                <div className={styles.shareReady}>
+                  <strong>Подборка создана</strong>
+                  <small>Объектов: {readyShare.items.length}. Ссылка действует 30 дней.</small>
+                  <ShareUrl url={absoluteShareUrl(readyShare)} />
+                  <div className={styles.shareReadyActions}>
+                    <button className={styles.sharePrimary} type="button" onClick={() => { void copyShare(readyShare); }}>Копировать ссылку</button>
+                    <a href={readyShare.publicPath} target="_blank" rel="noopener noreferrer">Открыть предпросмотр</a>
+                    {!deal && <button type="button" onClick={startCatalogSelection}>Новая подборка</button>}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div><strong>Создать подборку</strong><span>Получите одну ссылку на выбранные объекты.</span></div>
+                  <button className={styles.sharePrimary} type="button" disabled={busyKey === "create-share"} onClick={() => { void createShare(); }}>{busyKey === "create-share" ? "Создаём…" : "Создать ссылку"}</button>
+                </>
+              )}
+            </div>
+          )}
+        </> : <div className={styles.shareHistory}>{shares.map((share) => <article className={styles.shareHistoryItem} key={share.id}><div><span className={`${styles.shareStatus} ${styles[`shareStatus_${share.status}`]}`}>{(!deal && share.status === "OPENED" ? "Ссылку открыли" : shareStatusLabels[share.status])}</span><strong>{share.items.length} объектов</strong><small>{new Date(share.createdAt).toLocaleString("ru-RU")}{share.viewCount ? ` · открытий: ${share.viewCount}` : ""}</small>{!["REVOKED", "EXPIRED"].includes(share.status) && <ShareUrl url={absoluteShareUrl(share)} />}<details><summary>Показать объекты</summary>{share.items.map((item) => <p key={item.id}>{item.title}{item.priceLabel ? ` · ${item.priceLabel}` : ""}</p>)}</details></div><div>{!(["REVOKED", "EXPIRED"] as string[]).includes(share.status) && <><a href={share.publicPath} target="_blank" rel="noopener noreferrer">Открыть</a><button type="button" onClick={() => { void copyShare(share); }}>Копировать</button>{!deal && <button type="button" disabled={busyKey === share.id} onClick={() => { void revokeCatalogShare(share); }}>Отключить</button>}</>}</div></article>)}{!shares.length && <div className={styles.selectionState}>Созданных подборок пока нет.</div>}{legacyOffered.length > 0 && <p className={styles.legacySelectionNote}>Ранее вручную отмечено предложенными: {legacyOffered.length}.</p>}</div>}
       </>}
       {notice && loadState === "ready" && <p className={styles.selectionNotice} role="status">{notice}</p>}
       {error && loadState === "ready" && <p className={styles.selectionError} role="alert">{error}</p>}
     </aside>
   </div>;
+}
+
+function ShareUrl({ url }: { url: string }) {
+  return (
+    <label className={styles.shareUrl}>
+      <span>Ссылка для клиента</span>
+      <input type="url" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+    </label>
+  );
 }
 
 function normalizeCurrency(value: string | null | undefined): "USD" | "EUR" | "UAH" { const normalized = value?.toUpperCase(); return normalized === "EUR" || normalized === "UAH" ? normalized : "USD"; }
