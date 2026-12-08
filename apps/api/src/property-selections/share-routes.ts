@@ -73,6 +73,74 @@ function sourceFromCatalogKey(catalogKey: string, propertyId: string | null): "C
 }
 
 export async function registerPropertySelectionShareRoutes(app: FastifyInstance, database: DatabaseConnection, config: ApiConfig): Promise<void> {
+  app.get("/property-shares", async (request, reply) => {
+    const user = await requireUser(request, reply, database);
+    if (!user) return reply;
+    const shares = await database.client.propertySelectionShare.findMany({
+      where: { organizationId: user.organization.id, createdById: user.id, dealId: null },
+      include: { items: { orderBy: { sortOrder: "asc" } } },
+      orderBy: { createdAt: "desc" },
+    });
+    return { shares: shares.map(mapShare) };
+  });
+
+  app.post<{ Body: { propertyIds: string[] } }>("/property-shares", {
+    schema: { body: {
+      type: "object", additionalProperties: false, required: ["propertyIds"],
+      properties: { propertyIds: { type: "array", minItems: 1, maxItems: 30, uniqueItems: true, items: { type: "string", format: "uuid" } } },
+    } },
+  }, async (request, reply) => {
+    const user = await requireUser(request, reply, database);
+    if (!user) return reply;
+    const properties = await database.client.property.findMany({
+      where: { id: { in: request.body.propertyIds }, organizationId: user.organization.id, status: "AVAILABLE", archivedAt: null },
+      select: { id: true, title: true, address: true, district: true, price: true, currency: true, operation: true },
+    });
+    if (properties.length !== request.body.propertyIds.length) {
+      return reply.status(400).send({ error: "property_unavailable", message: "Часть объектов недоступна. Обновите каталог и выберите объекты заново." });
+    }
+    const byId = new Map(properties.map((property) => [property.id, property]));
+    const share = await database.client.propertySelectionShare.create({
+      data: {
+        organizationId: user.organization.id,
+        createdById: user.id,
+        publicToken: randomBytes(32).toString("base64url"),
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000),
+        items: { create: request.body.propertyIds.map((id, sortOrder) => {
+          const property = byId.get(id)!;
+          const price = property.price === null ? null : new Intl.NumberFormat("ru-RU", {
+            style: "currency", currency: property.currency, maximumFractionDigits: 2,
+          }).format(property.price);
+          return {
+            propertyId: id,
+            title: property.title,
+            subtitle: [property.address, property.district].filter(Boolean).join(" · ") || null,
+            priceLabel: price && property.operation === "RENT" ? `${price} / мес.` : price,
+            sortOrder,
+          };
+        }) },
+      },
+      include: { items: { orderBy: { sortOrder: "asc" } } },
+    });
+    return reply.status(201).send({ share: mapShare(share) });
+  });
+
+  app.post<{ Params: { shareId: string } }>("/property-shares/:shareId/revoke", {
+    schema: { params: { type: "object", required: ["shareId"], properties: { shareId: { type: "string", format: "uuid" } } } },
+  }, async (request, reply) => {
+    const user = await requireUser(request, reply, database);
+    if (!user) return reply;
+    const where = { id: request.params.shareId, organizationId: user.organization.id, createdById: user.id, dealId: null };
+    const result = await database.client.propertySelectionShare.updateMany({
+      where: { ...where, status: { not: "REVOKED" } },
+      data: { status: "REVOKED", revokedAt: new Date() },
+    });
+    if (!result.count && !await database.client.propertySelectionShare.findFirst({ where, select: { id: true } })) {
+      return reply.status(404).send({ error: "share_not_found", message: "Подборка не найдена." });
+    }
+    return { ok: true };
+  });
+
   app.get<{ Params: { dealId: string }; Reply: { shares: PropertySelectionShareRecord[] } | ApiErrorResponse }>("/deals/:dealId/property-shares", {
     schema: { params: dealIdParams },
   }, async (request, reply) => {
@@ -152,7 +220,7 @@ export async function registerPropertySelectionShareRoutes(app: FastifyInstance,
       where: { id: request.params.shareId, dealId: request.params.dealId, organizationId: user.organization.id, deal: dealScope(user) },
       include: { items: { orderBy: { sortOrder: "asc" } }, deal: { select: { contactId: true } } },
     });
-    if (!existing) return reply.status(404).send({ error: "share_not_found", message: "Ссылка на подборку не найдена." });
+    if (!existing?.deal || !existing.dealId) return reply.status(404).send({ error: "share_not_found", message: "Ссылка на подборку не найдена." });
     if (existing.status === "REVOKED" || existing.expiresAt.getTime() <= Date.now()) return reply.status(409).send({ error: "share_unavailable", message: "Эта ссылка уже недоступна. Создайте новую." });
     const now = new Date();
     const selectionIds = existing.items.map((item) => item.propertySelectionId).filter((id): id is string => Boolean(id));
@@ -198,7 +266,7 @@ export async function registerPropertySelectionShareRoutes(app: FastifyInstance,
     if (!share) return reply.status(404).send({ error: "share_not_found", message: "Подборка не найдена." });
     if (share.status === "REVOKED") return reply.status(410).send({ error: "share_revoked", message: "Эта подборка больше недоступна." });
     if (share.expiresAt.getTime() <= Date.now()) return reply.status(410).send({ error: "share_expired", message: "Срок действия этой подборки истёк." });
-    const manager = share.deal.assignee;
+    const manager = share.deal?.assignee;
     return {
       status: "AVAILABLE",
       organizationName: share.organization.companyName || share.organization.name,
@@ -247,7 +315,11 @@ export async function registerPropertySelectionShareRoutes(app: FastifyInstance,
     if (!share) return reply.status(404).send({ error: "share_not_found", message: "Подборка не найдена." });
     if (share.status === "REVOKED" || share.expiresAt.getTime() <= Date.now()) return reply.status(410).send({ error: "share_unavailable", message: "Подборка больше недоступна." });
     const now = new Date();
-    await database.client.propertySelectionShare.update({ where: { id: share.id }, data: { status: "OPENED", openedAt: now, lastViewedAt: now, viewCount: { increment: 1 } } });
+    const opened = await database.client.propertySelectionShare.updateMany({
+      where: { id: share.id, status: { not: "REVOKED" }, expiresAt: { gt: now } },
+      data: { status: "OPENED", openedAt: now, lastViewedAt: now, viewCount: { increment: 1 } },
+    });
+    if (!opened.count) return reply.status(410).send({ error: "share_unavailable", message: "Подборка больше недоступна." });
     return { ok: true };
   });
 }

@@ -10,6 +10,8 @@ import { NewPropertyModal, type NewPropertyDraft } from "./NewPropertyModal";
 import { PropertyDrawer } from "./PropertyDrawer";
 import { PropertyExcelTransfer } from "./PropertyExcelTransfer";
 import styles from "./properties.module.css";
+import { CatalogCollections } from "./CatalogCollections";
+import collectionStyles from "./catalog-collections.module.css";
 
 type ViewMode = "gallery" | "table";
 type CatalogSection = "all" | "primary" | "secondary" | "rent" | "via" | "archive";
@@ -110,6 +112,7 @@ export function PropertiesCatalog() {
   const [district, setDistrict] = useState("all");
   const [maxPrice, setMaxPrice] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
 
   async function loadProperties() {
@@ -287,7 +290,10 @@ export function PropertiesCatalog() {
           {section !== "primary" && <div className={styles.viewSwitch} aria-label="Режим отображения"><button className={view === "gallery" ? styles.viewActive : ""} type="button" onClick={() => setView("gallery")}>Галерея</button><button className={view === "table" ? styles.viewActive : ""} type="button" onClick={() => setView("table")}>Таблица</button></div>}
         </div>
 
-        <div className={styles.catalogModes} aria-label="Тип каталога"><button className={section !== "primary" ? styles.catalogModeActive : ""} type="button" onClick={() => changeSection("all")}>База объектов</button><button className={section === "primary" ? styles.catalogModeActive : ""} type="button" onClick={() => changeSection("primary")}>Новостройки</button></div>
+        <div className={collectionStyles.catalogActions}>
+          <div className={styles.catalogModes} aria-label="Тип каталога"><button className={section !== "primary" ? styles.catalogModeActive : ""} type="button" onClick={() => changeSection("all")}>База объектов</button><button className={section === "primary" ? styles.catalogModeActive : ""} type="button" onClick={() => changeSection("primary")}>Новостройки</button></div>
+          <button type="button" className={collectionStyles.trigger} onClick={() => setCollectionsOpen(true)}>Подборки объектов</button>
+        </div>
         {section !== "primary" && <div className={styles.catalogTabs} role="tablist" aria-label="Раздел базы объектов">
           <button className={section === "all" ? styles.catalogTabActive : ""} type="button" onClick={() => changeSection("all")}>Все</button>
           <button className={section === "secondary" ? styles.catalogTabActive : ""} type="button" onClick={() => changeSection("secondary")}>Вторичная недвижимость</button>
@@ -351,6 +357,7 @@ export function PropertiesCatalog() {
       </div>
 
       {selectedProperty && <PropertyDrawer property={selectedProperty} onSave={saveProperty} onClose={() => setSelectedId(null)} onRefresh={loadProperties} onArchive={() => runPropertyLifecycle(selectedProperty.id, "archive")} onRestore={() => runPropertyLifecycle(selectedProperty.id, "restore")} onDelete={() => deleteProperty(selectedProperty.id)} canDelete={currentUser.organization.role !== "MANAGER"} />}
+      {collectionsOpen && <CatalogCollections properties={properties} onClose={() => setCollectionsOpen(false)} />}
       {isCreating && <NewPropertyModal onCreate={createProperty} onClose={() => setIsCreating(false)} />}
     </section>
   );

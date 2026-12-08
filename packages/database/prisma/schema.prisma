@@ -1098,7 +1098,7 @@ model DealPropertySelection {
 model PropertySelectionShare {
   id             String                       @id @default(uuid()) @db.Uuid
   organizationId String                       @map("organization_id") @db.Uuid
-  dealId         String                       @map("deal_id") @db.Uuid
+  dealId         String?                       @map("deal_id") @db.Uuid
   contactId      String?                      @map("contact_id") @db.Uuid
   createdById    String?                      @map("created_by_id") @db.Uuid
   publicToken    String                       @unique @map("public_token")
@@ -1112,7 +1112,7 @@ model PropertySelectionShare {
   createdAt      DateTime                     @default(now()) @map("created_at")
   updatedAt      DateTime                     @updatedAt @map("updated_at")
   organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  deal           Deal                         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  deal           Deal?                         @relation(fields: [dealId], references: [id], onDelete: Cascade)
   contact        Contact?                     @relation(fields: [contactId], references: [id], onDelete: SetNull)
   createdBy      User?                        @relation(fields: [createdById], references: [id], onDelete: SetNull)
   items          PropertySelectionShareItem[]

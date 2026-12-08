@@ -112,3 +112,46 @@ test("a public photo is resolved only through an active share item", async () =>
   assert.deepEqual(photoWhere, { id: photoId, organizationId, propertyId, status: "READY" });
   await app.close();
 });
+
+test("catalog links are standalone and reject unavailable or out-of-workspace properties", async () => {
+  const propertyId = "2463b813-0110-42a7-8ab9-4dfa7b7335b7";
+  let stored: Record<string, unknown> | undefined;
+  let available = false;
+  const database = {
+    client: {
+      session: session(),
+      property: {
+        async findMany({ where }: { where: Record<string, unknown> }) {
+          assert.deepEqual(where, { id: { in: [propertyId] }, organizationId, status: "AVAILABLE", archivedAt: null });
+          return available ? [{ id: propertyId, title: "Квартира", price: 600, currency: "EUR", operation: "RENT" }] : [];
+        },
+      },
+      propertySelectionShare: {
+        async create({ data }: { data: Record<string, unknown> }) {
+          stored = data;
+          return { id: shareId, ...data, status: "CREATED", viewCount: 0, createdAt, items: [] };
+        },
+        async findUnique() {
+          return { ...stored, contact: null, deal: null, status: "CREATED", organization: { name: "Del Mar" }, items: [] };
+        },
+      },
+    },
+    async ping() {}, async disconnect() {},
+  } as unknown as DatabaseConnection;
+  const app = await buildApp(config, database);
+  try {
+    const request = { method: "POST" as const, url: "/property-shares", headers: { cookie: "estate_crm_session=test-token" }, payload: { propertyIds: [propertyId] } };
+    assert.equal((await app.inject({ ...request, headers: {} })).statusCode, 401);
+    assert.equal((await app.inject(request)).statusCode, 400);
+    assert.equal(stored, undefined);
+    available = true;
+    const created = await app.inject(request);
+    assert.equal(created.statusCode, 201);
+    assert.equal(stored?.["dealId"], undefined);
+    assert.equal(stored?.["contactId"], undefined);
+    const token = created.json().share.publicPath.split("/").at(-1);
+    const publicPage = await app.inject({ method: "GET", url: `/public/property-shares/${token}` });
+    assert.equal(publicPage.statusCode, 200);
+    assert.equal(publicPage.json().clientName, null);
+  } finally { await app.close(); }
+});
