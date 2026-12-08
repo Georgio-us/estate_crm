@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { UiIcon } from "@/components/ui/UiIcon";
 import { localDateKey } from "@/lib/tasks";
 import type { ActivityCategory, ActivityEvent, CrmTask, Deal, DealStatus } from "@/types/crm";
-import { DealPropertySelectionPanel } from "./DealPropertySelectionPanel";
+import { PropertySelectionPanel } from "./PropertySelectionPanel";
 import styles from "./deal-drawer.module.css";
 
 interface DealDrawerProps {
@@ -437,7 +437,7 @@ export function DealDrawer({
           </div>
         </div>
       </aside>
-      {selectionOpen && <DealPropertySelectionPanel deal={draft} onClose={() => setSelectionOpen(false)} onCountChange={setSelectionCount} onActivityChanged={onRefreshActivities} />}
+      {selectionOpen && <PropertySelectionPanel deal={draft} onClose={() => setSelectionOpen(false)} onCountChange={setSelectionCount} onActivityChanged={onRefreshActivities} />}
     </div>
   );
 }

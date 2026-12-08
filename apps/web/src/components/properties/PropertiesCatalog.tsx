@@ -10,7 +10,7 @@ import { NewPropertyModal, type NewPropertyDraft } from "./NewPropertyModal";
 import { PropertyDrawer } from "./PropertyDrawer";
 import { PropertyExcelTransfer } from "./PropertyExcelTransfer";
 import styles from "./properties.module.css";
-import { CatalogCollections } from "./CatalogCollections";
+import { PropertySelectionPanel } from "@/components/pipeline/PropertySelectionPanel";
 import collectionStyles from "./catalog-collections.module.css";
 
 type ViewMode = "gallery" | "table";
@@ -357,7 +357,7 @@ export function PropertiesCatalog() {
       </div>
 
       {selectedProperty && <PropertyDrawer property={selectedProperty} onSave={saveProperty} onClose={() => setSelectedId(null)} onRefresh={loadProperties} onArchive={() => runPropertyLifecycle(selectedProperty.id, "archive")} onRestore={() => runPropertyLifecycle(selectedProperty.id, "restore")} onDelete={() => deleteProperty(selectedProperty.id)} canDelete={currentUser.organization.role !== "MANAGER"} />}
-      {collectionsOpen && <CatalogCollections properties={properties} onClose={() => setCollectionsOpen(false)} />}
+      {collectionsOpen && <PropertySelectionPanel onClose={() => setCollectionsOpen(false)} />}
       {isCreating && <NewPropertyModal onCreate={createProperty} onClose={() => setIsCreating(false)} />}
     </section>
   );
